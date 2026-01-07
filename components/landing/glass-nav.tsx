@@ -1,0 +1,140 @@
+"use client"
+
+import { useState, useEffect } from "react"
+import { motion, AnimatePresence } from "framer-motion"
+import Link from "next/link"
+import Image from "next/image"
+import { Menu, X } from "lucide-react"
+
+const navItems = [
+  { label: "Platform", href: "#features" },
+  { label: "Use Cases", href: "#use-cases" },
+  { label: "Architecture", href: "#architecture" },
+  { label: "About", href: "#about" },
+]
+
+export function GlassNav() {
+  const [isOpen, setIsOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
+
+  useEffect(() => {
+    const handleScroll = () => setScrolled(window.scrollY > 50)
+    window.addEventListener("scroll", handleScroll, { passive: true })
+    return () => window.removeEventListener("scroll", handleScroll)
+  }, [])
+
+  return (
+    <>
+      {/* Desktop Nav - Top Center */}
+      <motion.nav
+        initial={{ y: -100, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ duration: 0.8, delay: 0.5, type: "spring", damping: 20 }}
+        className={`fixed top-6 left-1/2 -translate-x-1/2 z-50 hidden md:flex items-center gap-1 px-2 py-2 rounded-full transition-all duration-500 ${
+          scrolled
+            ? "bg-black/60 backdrop-blur-2xl border border-white/10 shadow-2xl shadow-cyan-500/10"
+            : "bg-black/30 backdrop-blur-xl border border-white/5"
+        }`}
+      >
+        <Link href="/" className="flex items-center gap-2 px-3 py-1">
+          <Image src="/images/snrglabs.png" alt="SNRG Labs" width={32} height={32} className="rounded-full" />
+          <div className="flex items-center gap-1.5">
+            <span className="font-bold text-white text-sm">AEON</span>
+            <span className="text-xs text-cyan-400/80 font-medium">by SNRG</span>
+          </div>
+        </Link>
+
+        <div className="w-px h-6 bg-white/10 mx-2" />
+
+        {navItems.map((item) => (
+          <Link
+            key={item.label}
+            href={item.href}
+            className="px-4 py-2 text-sm text-neutral-400 hover:text-white transition-colors rounded-full hover:bg-white/5"
+          >
+            {item.label}
+          </Link>
+        ))}
+
+        <div className="w-px h-6 bg-white/10 mx-2" />
+
+        <Link
+          href="/studio"
+          className="px-5 py-2 text-sm font-medium text-black bg-gradient-to-r from-cyan-400 to-cyan-500 rounded-full hover:from-cyan-300 hover:to-cyan-400 transition-all"
+        >
+          Launch AEON
+        </Link>
+      </motion.nav>
+
+      {/* Mobile Nav - Bottom Center */}
+      <motion.nav
+        initial={{ y: 100, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ duration: 0.8, delay: 0.5, type: "spring", damping: 20 }}
+        className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 md:hidden"
+      >
+        <div className="flex items-center gap-3 px-4 py-3 rounded-full bg-black/60 backdrop-blur-2xl border border-white/10 shadow-2xl shadow-cyan-500/20">
+          <Link href="/" className="flex items-center gap-2">
+            <Image src="/images/snrglabs.png" alt="SNRG Labs" width={28} height={28} className="rounded-full" />
+          </Link>
+
+          <Link
+            href="/studio"
+            className="px-5 py-2.5 text-sm font-medium text-black bg-gradient-to-r from-cyan-400 to-cyan-500 rounded-full"
+          >
+            Launch AEON
+          </Link>
+
+          <motion.button
+            onClick={() => setIsOpen(!isOpen)}
+            className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center"
+            whileTap={{ scale: 0.9 }}
+          >
+            {isOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </motion.button>
+        </div>
+      </motion.nav>
+
+      {/* Mobile Menu Overlay */}
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-40 bg-black/90 backdrop-blur-xl md:hidden"
+            onClick={() => setIsOpen(false)}
+          >
+            <motion.div
+              initial={{ y: 50, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 50, opacity: 0 }}
+              transition={{ type: "spring", damping: 25 }}
+              className="absolute bottom-24 left-0 right-0 p-6"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex flex-col gap-2">
+                {navItems.map((item, i) => (
+                  <motion.div
+                    key={item.label}
+                    initial={{ x: -20, opacity: 0 }}
+                    animate={{ x: 0, opacity: 1 }}
+                    transition={{ delay: i * 0.1 }}
+                  >
+                    <Link
+                      href={item.href}
+                      onClick={() => setIsOpen(false)}
+                      className="flex items-center justify-between px-6 py-4 text-xl font-medium text-white bg-white/5 rounded-2xl border border-white/10 active:scale-95 transition-transform"
+                    >
+                      {item.label}
+                    </Link>
+                  </motion.div>
+                ))}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  )
+}
