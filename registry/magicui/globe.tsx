@@ -61,7 +61,7 @@ void main() {
   float lon = atan(phit.z, phit.x);
   float lat = asin(clamp(phit.y, -1.0, 1.0));
   float u = lon / (2.0 * PI) + 0.5;
-  float v = 0.5 - lat / PI;
+  float v = lat / PI + 0.5;
 
   vec3 tex = texture(uTexture, vec2(u, v)).rgb;
 

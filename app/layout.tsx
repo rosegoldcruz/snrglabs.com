@@ -10,7 +10,9 @@ export const metadata: Metadata = {
   title: "AEON by SNRG Labs - AI Orchestration Platform",
   description:
     "Cloud-native AI orchestration platform for designing, deploying, and operating intelligent systems. Built by SNRG Labs.",
-    generator: 'v0.app'
+    generator: 'The Advanced Efficient Optimized Network',
+    applicationName: 'AEON by SNRG Labs',
+    referrer: 'strict-origin-when-cross-origin',
 }
 
 export const viewport: Viewport = {

@@ -11,7 +11,7 @@ const tiers = [
     badge: "Private Beta",
     description: "For small teams exploring AI-native operations",
     cta: "Request Access",
-    href: "mailto:hello@snrglabs.com?subject=AEON%20Starter%20Access%20Request",
+    href: "mailto:sales@snrglabs.com?subject=AEON%20Starter%20Access%20Request",
     features: [
       "Up to 3 seats",
       "Hosted deployment (single region)",
@@ -25,7 +25,7 @@ const tiers = [
     badge: "Early Access",
     description: "For growing teams that need multi-model orchestration at scale",
     cta: "Contact Sales",
-    href: "mailto:hello@snrglabs.com?subject=AEON%20Professional%20Inquiry",
+    href: "mailto:sales@snrglabs.com?subject=AEON%20Professional%20Inquiry",
     features: [
       "Up to 25 seats",
       "Multi-region deployment",
@@ -40,7 +40,7 @@ const tiers = [
     badge: "Coming Soon",
     description: "For organizations requiring dedicated infrastructure and compliance",
     cta: "Join Waitlist",
-    href: "mailto:hello@snrglabs.com?subject=AEON%20Enterprise%20Waitlist",
+    href: "mailto:sales@snrglabs.com?subject=AEON%20Enterprise%20Waitlist",
     features: [
       "Unlimited seats",
       "Dedicated or self-hosted deployment",
