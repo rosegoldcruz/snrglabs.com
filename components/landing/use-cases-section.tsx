@@ -6,30 +6,30 @@ import { TrendingUp, LineChart, Bot, Database, Cpu, Zap } from "lucide-react"
 
 const useCases = [
   {
-    name: "AEON for Algorithmic Trading",
+    name: "Algorithmic Trading Systems",
     description:
-      "Deploy autonomous trading agents with real-time market analysis, risk management, and execution capabilities.",
+      "Example workload: Autonomous trading agents with real-time market analysis, risk management, and execution capabilities supported by the platform architecture.",
     icon: TrendingUp,
     color: "from-green-500 to-emerald-500",
     features: ["ATOM Module", "Options Analytics", "Position Sizing"],
   },
   {
-    name: "AEON for Market Analytics",
+    name: "Market Analytics & Data Processing",
     description:
-      "Process and analyze market data streams with intelligent pattern recognition and predictive modeling.",
+      "Example workload: Process and analyze market data streams with intelligent pattern recognition and predictive modeling.",
     icon: LineChart,
     color: "from-blue-500 to-cyan-500",
     features: ["Real-time Feeds", "Technical Analysis", "Sentiment Tracking"],
   },
   {
-    name: "AEON for Autonomous Agents",
+    name: "Autonomous Agent Applications",
     description: "Build and deploy general-purpose AI agents that learn, adapt, and execute complex multi-step tasks.",
     icon: Bot,
     color: "from-purple-500 to-violet-500",
     features: ["Multi-Agent Systems", "Task Planning", "Self-Improvement"],
   },
   {
-    name: "AEON for Data Pipelines",
+    name: "Data Pipeline Orchestration",
     description:
       "Orchestrate end-to-end data workflows with intelligent routing, transformation, and quality assurance.",
     icon: Database,
@@ -37,14 +37,14 @@ const useCases = [
     features: ["ETL Automation", "Data Validation", "Schema Evolution"],
   },
   {
-    name: "AEON for Edge Computing",
+    name: "Edge Computing & IoT",
     description: "Deploy lightweight agents to edge devices for low-latency processing and local intelligence.",
     icon: Cpu,
     color: "from-pink-500 to-rose-500",
     features: ["IoT Integration", "Local Inference", "Hybrid Cloud"],
   },
   {
-    name: "AEON for Event Processing",
+    name: "Event-Driven Automation",
     description: "React to events in real-time with intelligent triggers, conditional logic, and automated responses.",
     icon: Zap,
     color: "from-yellow-500 to-orange-500",

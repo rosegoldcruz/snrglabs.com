@@ -7,10 +7,10 @@ import Image from "next/image"
 import { Menu, X } from "lucide-react"
 
 const navItems = [
-  { label: "Platform", href: "#features" },
-  { label: "Use Cases", href: "#use-cases" },
-  { label: "Architecture", href: "#architecture" },
-  { label: "About", href: "#about" },
+  { label: "Platform", href: "/products/aeon" },
+  { label: "Use Cases", href: "/#use-cases" },
+  { label: "Architecture", href: "/#architecture" },
+  { label: "Team", href: "/team" },
 ]
 
 export function GlassNav() {

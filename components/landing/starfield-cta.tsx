@@ -112,7 +112,7 @@ export function StarfieldCTA() {
           </div>
 
           <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-cyan-500/10 border border-cyan-500/20 mb-8">
-            <span className="text-sm text-cyan-400">Systems Network Research Group</span>
+            <span className="text-sm text-cyan-400">Built by SNRG Labs</span>
           </div>
 
           <h2 className="text-5xl md:text-6xl lg:text-7xl font-bold text-white mb-6 max-w-4xl mx-auto leading-tight">

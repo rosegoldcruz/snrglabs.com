@@ -6,9 +6,9 @@ import { Github, Twitter, Linkedin } from "lucide-react"
 
 const footerLinks = {
   Platform: [
-    { label: "Features", href: "#features" },
-    { label: "Use Cases", href: "#use-cases" },
-    { label: "Architecture", href: "#architecture" },
+    { label: "AEON Platform", href: "/products/aeon" },
+    { label: "Use Cases", href: "/#use-cases" },
+    { label: "Architecture", href: "/#architecture" },
     { label: "Launch AEON", href: "/studio" },
   ],
   Resources: [
@@ -18,14 +18,14 @@ const footerLinks = {
     { label: "Status", href: "#" },
   ],
   Company: [
-    { label: "About SNRG Labs", href: "#about" },
-    { label: "Contact", href: "#" },
-    { label: "Careers", href: "#" },
+    { label: "Team", href: "/team" },
+    { label: "Contact", href: "mailto:hello@snrglabs.com" },
+    { label: "Careers", href: "mailto:careers@snrglabs.com" },
   ],
   Legal: [
     { label: "Privacy", href: "#" },
     { label: "Terms", href: "#" },
-    { label: "Security", href: "#" },
+    { label: "Security", href: "/products/aeon#security" },
   ],
 }
 
@@ -47,7 +47,7 @@ export function Footer() {
               Cloud-native AI orchestration platform for designing, deploying, and operating intelligent systems.
             </p>
             <p className="text-xs text-neutral-600 mb-2">
-              <span className="text-cyan-500/80 font-medium">SNRG Labs</span> — Systems Network Research Group
+              <span className="text-cyan-500/80 font-medium">SNRG Labs</span> — Cloud-native AI orchestration
             </p>
             <p className="text-xs text-neutral-700 mb-6">SNRG Labs, LLC</p>
             <div className="flex items-center gap-4">

@@ -9,7 +9,7 @@ const inter = Inter({ subsets: ["latin"] })
 export const metadata: Metadata = {
   title: "AEON by SNRG Labs - AI Orchestration Platform",
   description:
-    "Cloud-native AI orchestration platform for designing, deploying, and operating intelligent systems. A product by SNRG Labs (Systems Network Research Group).",
+    "Cloud-native AI orchestration platform for designing, deploying, and operating intelligent systems. Built by SNRG Labs.",
     generator: 'v0.app'
 }
 

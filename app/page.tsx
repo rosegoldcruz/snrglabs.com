@@ -61,11 +61,10 @@ export default function HomePage() {
             transition={{ duration: 0.6, delay: 0.6 }}
             className="flex items-center justify-center gap-2 mb-6"
           >
-            <span className="text-neutral-500">A product by</span>
+            <span className="text-neutral-500">Built by</span>
             <span className="font-semibold bg-gradient-to-r from-cyan-400 to-orange-400 bg-clip-text text-transparent">
               SNRG Labs
             </span>
-            <span className="text-neutral-600 text-sm">(Systems Network Research Group)</span>
           </motion.div>
 
           <motion.p
@@ -106,6 +105,14 @@ export default function HomePage() {
               </motion.button>
             </Link>
           </motion.div>
+          <motion.p
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.6, delay: 1.2 }}
+            className="text-sm text-neutral-500 mt-4"
+          >
+            Access the AEON beta environment
+          </motion.p>
         </div>
 
         {/* Scroll indicator */}
