@@ -5,27 +5,13 @@ import Image from "next/image"
 import { Github, Twitter, Linkedin } from "lucide-react"
 
 const footerLinks = {
-  Platform: [
-    { label: "AEON Platform", href: "/products/aeon" },
-    { label: "Use Cases", href: "/#use-cases" },
+  Product: [
+    { label: "Product", href: "/products/aeon" },
     { label: "Architecture", href: "/#architecture" },
-    { label: "Launch AEON", href: "/studio" },
-  ],
-  Resources: [
-    { label: "Documentation", href: "#" },
-    { label: "API Reference", href: "#" },
-    { label: "Changelog", href: "#" },
-    { label: "Status", href: "#" },
   ],
   Company: [
     { label: "Team", href: "/team" },
     { label: "Contact", href: "mailto:hello@snrglabs.com" },
-    { label: "Careers", href: "mailto:careers@snrglabs.com" },
-  ],
-  Legal: [
-    { label: "Privacy", href: "#" },
-    { label: "Terms", href: "#" },
-    { label: "Security", href: "/products/aeon#security" },
   ],
 }
 
@@ -50,17 +36,6 @@ export function Footer() {
               <span className="text-cyan-500/80 font-medium">SNRG Labs</span> — Cloud-native AI orchestration
             </p>
             <p className="text-xs text-neutral-700 mb-6">SNRG Labs, LLC</p>
-            <div className="flex items-center gap-4">
-              <a href="#" className="text-neutral-500 hover:text-cyan-400 transition-colors">
-                <Twitter className="w-5 h-5" />
-              </a>
-              <a href="#" className="text-neutral-500 hover:text-cyan-400 transition-colors">
-                <Github className="w-5 h-5" />
-              </a>
-              <a href="#" className="text-neutral-500 hover:text-cyan-400 transition-colors">
-                <Linkedin className="w-5 h-5" />
-              </a>
-            </div>
           </div>
 
           {/* Links */}
@@ -70,9 +45,15 @@ export function Footer() {
               <ul className="space-y-3">
                 {links.map((link) => (
                   <li key={link.label}>
-                    <Link href={link.href} className="text-sm text-neutral-500 hover:text-cyan-400 transition-colors">
-                      {link.label}
-                    </Link>
+                    {link.href.startsWith("mailto:") ? (
+                      <a href={link.href} className="text-sm text-neutral-500 hover:text-cyan-400 transition-colors">
+                        {link.label}
+                      </a>
+                    ) : (
+                      <Link href={link.href} className="text-sm text-neutral-500 hover:text-cyan-400 transition-colors">
+                        {link.label}
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>

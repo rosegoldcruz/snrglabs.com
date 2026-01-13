@@ -7,7 +7,7 @@ import Image from "next/image"
 import { Menu, X } from "lucide-react"
 
 const navItems = [
-  { label: "Platform", href: "/products/aeon" },
+  { label: "Products", href: "/products/aeon" },
   { label: "Use Cases", href: "/#use-cases" },
   { label: "Architecture", href: "/#architecture" },
   { label: "Team", href: "/team" },
@@ -58,12 +58,15 @@ export function GlassNav() {
 
         <div className="w-px h-6 bg-white/10 mx-2" />
 
-        <Link
-          href="/studio"
-          className="px-5 py-2 text-sm font-medium text-black bg-gradient-to-r from-cyan-400 to-cyan-500 rounded-full hover:from-cyan-300 hover:to-cyan-400 transition-all"
-        >
-          Launch AEON
-        </Link>
+        <div className="flex flex-col items-center">
+          <Link
+            href="/studio"
+            className="px-5 py-2 text-sm font-medium text-black bg-gradient-to-r from-cyan-400 to-cyan-500 rounded-full hover:from-cyan-300 hover:to-cyan-400 transition-all"
+          >
+            Launch AEON
+          </Link>
+          <span className="text-[10px] text-neutral-500 mt-1">Access the AEON beta environment</span>
+        </div>
       </motion.nav>
 
       {/* Mobile Nav - Bottom Center */}
@@ -73,25 +76,28 @@ export function GlassNav() {
         transition={{ duration: 0.8, delay: 0.5, type: "spring", damping: 20 }}
         className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 md:hidden"
       >
-        <div className="flex items-center gap-3 px-4 py-3 rounded-full bg-black/60 backdrop-blur-2xl border border-white/10 shadow-2xl shadow-cyan-500/20">
-          <Link href="/" className="flex items-center gap-2">
-            <Image src="/images/snrglabs.png" alt="SNRG Labs" width={28} height={28} className="rounded-full" />
-          </Link>
+        <div className="flex flex-col items-center gap-2">
+          <div className="flex items-center gap-3 px-4 py-3 rounded-full bg-black/60 backdrop-blur-2xl border border-white/10 shadow-2xl shadow-cyan-500/20">
+            <Link href="/" className="flex items-center gap-2">
+              <Image src="/images/snrglabs.png" alt="SNRG Labs" width={28} height={28} className="rounded-full" />
+            </Link>
 
-          <Link
-            href="/studio"
-            className="px-5 py-2.5 text-sm font-medium text-black bg-gradient-to-r from-cyan-400 to-cyan-500 rounded-full"
-          >
-            Launch AEON
-          </Link>
+            <Link
+              href="/studio"
+              className="px-5 py-2.5 text-sm font-medium text-black bg-gradient-to-r from-cyan-400 to-cyan-500 rounded-full"
+            >
+              Launch AEON
+            </Link>
 
-          <motion.button
-            onClick={() => setIsOpen(!isOpen)}
-            className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center"
-            whileTap={{ scale: 0.9 }}
-          >
-            {isOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </motion.button>
+            <motion.button
+              onClick={() => setIsOpen(!isOpen)}
+              className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center"
+              whileTap={{ scale: 0.9 }}
+            >
+              {isOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </motion.button>
+          </div>
+          <span className="text-[10px] text-neutral-500">Access the AEON beta environment</span>
         </div>
       </motion.nav>
 
