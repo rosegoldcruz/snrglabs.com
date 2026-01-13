@@ -8,6 +8,7 @@ import { Menu, X } from "lucide-react"
 
 const navItems = [
   { label: "Products", href: "/products/aeon" },
+  { label: "Pricing", href: "/pricing" },
   { label: "Use Cases", href: "/#use-cases" },
   { label: "Architecture", href: "/#architecture" },
   { label: "Team", href: "/team" },

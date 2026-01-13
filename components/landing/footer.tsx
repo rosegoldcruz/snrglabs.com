@@ -7,6 +7,7 @@ import { Github, Twitter, Linkedin } from "lucide-react"
 const footerLinks = {
   Product: [
     { label: "Product", href: "/products/aeon" },
+    { label: "Pricing", href: "/pricing" },
     { label: "Architecture", href: "/#architecture" },
   ],
   Company: [
