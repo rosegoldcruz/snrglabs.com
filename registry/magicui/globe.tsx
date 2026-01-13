@@ -61,9 +61,9 @@ void main() {
   float lon = atan(phit.z, phit.x);
   float lat = asin(clamp(phit.y, -1.0, 1.0));
   float u = lon / (2.0 * PI) + 0.5;
-  float v = 0.5 - lat / PI;
+  float v = 0.5 + lat / PI;
 
-  vec3 tex = texture(uTexture, vec2(u, 1.0 - v)).rgb;
+  vec3 tex = texture(uTexture, vec2(u, v)).rgb;
 
   vec3 lightDir = normalize(vec3(0.35, 0.25, 1.0));
   float lambert = max(dot(n, lightDir), 0.0);
