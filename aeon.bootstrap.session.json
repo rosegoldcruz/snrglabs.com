@@ -1,0 +1,60 @@
+{
+  "fileMap": {
+    "app": [
+      "app/layout.tsx",
+      "app/page.tsx",
+      "app/products/page.tsx",
+      "app/products/aeon/page.tsx",
+      "app/team/page.tsx",
+      "app/pricing/page.tsx",
+      "app/api/chat/route.ts"
+    ],
+    "components": [
+      "components/landing/glass-nav.tsx",
+      "components/landing/footer.tsx",
+      "components/landing/hero-orb.tsx",
+      "components/landing/parallax-background.tsx",
+      "components/landing/use-cases-section.tsx",
+      "components/layout/*",
+      "components/ui/*"
+    ],
+    "registry": [
+      "registry/magicui/globe.tsx"
+    ],
+    "public": [
+      "public/globe.png"
+    ]
+  },
+  "modules": {
+    "marketing_site": {
+      "status": "complete",
+      "routes": ["/", "/marketing", "/assets", "/studio"],
+      "notes": "Landing and marketing routes for SNRG Labs + AEON."
+    },
+    "products_navigation": {
+      "status": "complete",
+      "routes": ["/products", "/products/aeon"],
+      "notes": "Reviewer-safe navigation and redirect to AEON product page."
+    },
+    "team_page": {
+      "status": "complete",
+      "routes": ["/team"],
+      "notes": "Single-team-member page focused on SNRG Labs leadership."
+    },
+    "globe_hero": {
+      "status": "complete",
+      "routes": ["/"],
+      "notes": "WebGL globe background using public/globe.png as equirectangular texture."
+    },
+    "pricing_page": {
+      "status": "complete",
+      "routes": ["/pricing"],
+      "notes": "Private beta pricing page with contact-based pricing; no public tiers."
+    },
+    "api_chat": {
+      "status": "in_progress",
+      "routes": ["/api/chat"],
+      "notes": "Uses Vercel AI SDK streamText; confirm provider/model wiring in deployment environment."
+    }
+  }
+}

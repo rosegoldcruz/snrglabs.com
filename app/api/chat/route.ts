@@ -1,4 +1,4 @@
-import { streamText, convertToModelMessages } from "ai"
+import { streamText, convertToCoreMessages } from "ai"
 
 export const maxDuration = 60
 
@@ -26,7 +26,7 @@ When generating code:
 - Include error handling and edge cases
 - Provide file paths when generating multi-file solutions
 
-You are a key part of the AEON ecosystem - the Advanced Efficient Optimized Network by SNRG Labs (Systems Network Research Group).`
+You are a key part of the AEON ecosystem - the Advanced Efficient Optimized Network by SNRG Labs.`
 
 export async function POST(req: Request) {
   try {
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
     const result = streamText({
       model: model || "anthropic/claude-sonnet-4-20250514",
       system: systemPrompt + contextPrompt,
-      messages: await convertToModelMessages(messages),
+      messages: convertToCoreMessages(messages),
     })
 
     return result.toUIMessageStreamResponse()

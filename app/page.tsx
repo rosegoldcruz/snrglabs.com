@@ -2,13 +2,13 @@
 
 import { motion } from "framer-motion"
 import { GlassNav } from "@/components/landing/glass-nav"
-import { HeroOrb } from "@/components/landing/hero-orb"
 import { BentoGrid } from "@/components/landing/bento-grid"
 import { UseCasesSection } from "@/components/landing/use-cases-section"
 import { ArchitectureSection } from "@/components/landing/architecture-section"
 import { StarfieldCTA } from "@/components/landing/starfield-cta"
 import { Footer } from "@/components/landing/footer"
 import { ParallaxBackground } from "@/components/landing/parallax-background"
+import { Globe } from "@/registry/magicui/globe"
 import { ArrowRight, ExternalLink } from "lucide-react"
 import Link from "next/link"
 
@@ -20,7 +20,14 @@ export default function HomePage() {
 
       {/* Hero Section */}
       <section className="relative min-h-screen flex flex-col items-center justify-center px-4 pt-20 pb-32 md:pt-0 md:pb-0">
-        <HeroOrb />
+        <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+          <div className="absolute inset-0 opacity-70">
+            <Globe
+              className="pointer-events-none absolute left-1/2 top-[56%] h-[720px] w-[720px] -translate-x-1/2 -translate-y-1/2 md:top-[52%] md:h-[860px] md:w-[860px]"
+            />
+          </div>
+          <div className="absolute inset-0 bg-gradient-to-b from-black/0 via-black/30 to-black" />
+        </div>
 
         <div className="relative z-10 text-center max-w-5xl mx-auto">
           <motion.div
