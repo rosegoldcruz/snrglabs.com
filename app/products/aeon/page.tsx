@@ -3,7 +3,6 @@
 import { motion } from "framer-motion"
 import Link from "next/link"
 import { ArrowRight, Bot, Workflow, Database, BarChart3, Code, Shield, Layers, Hexagon, Cloud, CheckCircle, Clock, Wrench } from "lucide-react"
-import { ArrowRight, Bot, Workflow, Database, BarChart3, Code, Shield, Layers, Hexagon, Cloud, CheckCircle, Clock, Wrench } from "lucide-react"
 import { GlassNav } from "@/components/landing/glass-nav"
 import { Footer } from "@/components/landing/footer"
 
