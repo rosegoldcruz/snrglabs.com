@@ -4,7 +4,7 @@ import type React from "react"
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { motion } from "framer-motion"
+import { motion, AnimatePresence } from "framer-motion"
 import {
   Sidebar,
   SidebarBody,
@@ -25,6 +25,9 @@ import {
   IconHelp,
 } from "@tabler/icons-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { useIsMobile } from "@/components/ui/use-mobile"
+import { IOSTabBar } from "@/components/mobile/ios-tab-bar"
+import { iosMotion } from "@/lib/ios-design-system"
 
 const sidebarItems = [
   { href: "/", label: "Back to Home", icon: IconHome },
@@ -48,6 +51,7 @@ export default function ClientAppLayout({ children }: { children: React.ReactNod
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
   const pathname = usePathname()
+  const isMobile = useIsMobile()
 
   useEffect(() => {
     setMounted(true)
@@ -64,6 +68,55 @@ export default function ClientAppLayout({ children }: { children: React.ReactNod
     )
   }
 
+  // Mobile Layout with iOS Tab Bar
+  if (isMobile) {
+    return (
+      <div className="min-h-screen bg-black text-white flex flex-col">
+        {/* Mobile Header */}
+        <header className="sticky top-0 z-40 bg-black/80 backdrop-blur-xl border-b border-white/5 pt-[env(safe-area-inset-top)]">
+          <div className="flex items-center justify-between h-[44px] px-4">
+            <Link href="/" className="flex items-center gap-2">
+              <div className="relative h-8 w-8">
+                <div className="absolute inset-0 rounded-lg bg-gradient-to-br from-cyan-400 to-cyan-600 opacity-20" />
+                <div className="absolute inset-0.5 rounded-lg bg-black flex items-center justify-center">
+                  <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4 text-cyan-400" stroke="currentColor" strokeWidth="1.5">
+                    <circle cx="12" cy="12" r="3" />
+                    <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+                  </svg>
+                </div>
+              </div>
+              <span className="text-lg font-bold text-cyan-400">AEON</span>
+            </Link>
+            
+            {/* Credits Badge Mobile */}
+            <div className="flex items-center gap-2 bg-gradient-to-r from-pink-500/20 to-orange-500/20 border border-pink-500/30 rounded-full px-3 py-1.5">
+              <span className="text-xs">⚡</span>
+              <span className="text-sm font-semibold text-white">1,247</span>
+            </div>
+          </div>
+        </header>
+
+        {/* Main Content with Page Transitions */}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.main
+            key={pathname}
+            className="flex-1 overflow-x-hidden pb-[calc(49px+env(safe-area-inset-bottom)+16px)]"
+            initial={iosMotion.pageTransition.initial}
+            animate={iosMotion.pageTransition.animate}
+            exit={iosMotion.pageTransition.exit}
+            transition={iosMotion.pageTransition.transition}
+          >
+            {children}
+          </motion.main>
+        </AnimatePresence>
+
+        {/* iOS Tab Bar */}
+        <IOSTabBar />
+      </div>
+    )
+  }
+
+  // Desktop Layout with Sidebar
   return (
     <div className="min-h-screen bg-black text-white flex">
       <Sidebar open={sidebarOpen} setOpen={setSidebarOpen}>
