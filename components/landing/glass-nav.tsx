@@ -31,13 +31,13 @@ export function GlassNav() {
         initial={{ y: -100, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ duration: 0.8, delay: 0.5, type: "spring", damping: 20 }}
-        className={`fixed top-6 left-1/2 -translate-x-1/2 z-50 hidden md:flex items-center gap-1 px-2 py-2 rounded-full transition-all duration-500 ${
+        className={`fixed top-6 left-1/2 -translate-x-1/2 z-50 hidden md:flex items-center gap-1 px-2 py-2 min-h-[44px] rounded-full overflow-visible transition-all duration-500 ${
           scrolled
             ? "bg-black/60 backdrop-blur-2xl border border-white/10 shadow-2xl shadow-cyan-500/10"
             : "bg-black/30 backdrop-blur-xl border border-white/5"
         }`}
       >
-        <Link href="/" className="flex items-center gap-2 px-3 py-1">
+        <Link href="/" className="inline-flex items-center gap-2 px-3 min-h-[44px] rounded-full">
           <Image src="/images/snrglabs.png" alt="SNRG Labs" width={32} height={32} className="rounded-full" />
           <div className="flex items-center gap-1.5">
             <span className="font-bold text-white text-sm">AEON</span>
@@ -51,7 +51,7 @@ export function GlassNav() {
           <Link
             key={item.label}
             href={item.href}
-            className="px-4 py-2 text-sm text-neutral-400 hover:text-white transition-colors rounded-full hover:bg-white/5"
+            className="inline-flex items-center justify-center px-4 min-h-[44px] text-sm text-neutral-400 hover:text-white transition-colors rounded-full hover:bg-white/5"
           >
             {item.label}
           </Link>
@@ -62,7 +62,7 @@ export function GlassNav() {
         <div className="flex flex-col items-center">
           <Link
             href="/studio"
-            className="px-5 py-2 text-sm font-medium text-black bg-gradient-to-r from-cyan-400 to-cyan-500 rounded-full hover:from-cyan-300 hover:to-cyan-400 transition-all"
+            className="inline-flex items-center justify-center px-5 min-h-[44px] text-sm font-medium text-black bg-gradient-to-r from-cyan-400 to-cyan-500 rounded-full hover:from-cyan-300 hover:to-cyan-400 transition-all"
           >
             Launch AEON
           </Link>
@@ -75,25 +75,26 @@ export function GlassNav() {
         initial={{ y: 100, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ duration: 0.8, delay: 0.5, type: "spring", damping: 20 }}
-        className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 md:hidden"
+        className="fixed left-1/2 -translate-x-1/2 z-50 md:hidden bottom-[calc(1.5rem+env(safe-area-inset-bottom))]"
       >
         <div className="flex flex-col items-center gap-2">
-          <div className="flex items-center gap-3 px-4 py-3 rounded-full bg-black/60 backdrop-blur-2xl border border-white/10 shadow-2xl shadow-cyan-500/20">
-            <Link href="/" className="flex items-center gap-2">
+          <div className="flex items-center gap-3 px-3 py-3 min-h-[44px] rounded-full bg-black/60 backdrop-blur-2xl border border-white/10 shadow-2xl shadow-cyan-500/20 overflow-visible">
+            <Link href="/" className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full">
               <Image src="/images/snrglabs.png" alt="SNRG Labs" width={28} height={28} className="rounded-full" />
             </Link>
 
             <Link
               href="/studio"
-              className="px-5 py-2.5 text-sm font-medium text-black bg-gradient-to-r from-cyan-400 to-cyan-500 rounded-full"
+              className="inline-flex items-center justify-center px-5 min-h-[44px] text-sm font-medium text-black bg-gradient-to-r from-cyan-400 to-cyan-500 rounded-full"
             >
               Launch AEON
             </Link>
 
             <motion.button
               onClick={() => setIsOpen(!isOpen)}
-              className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center"
+              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full bg-white/10 border border-white/10"
               whileTap={{ scale: 0.9 }}
+              aria-label={isOpen ? "Close menu" : "Open menu"}
             >
               {isOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </motion.button>
@@ -117,7 +118,7 @@ export function GlassNav() {
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 50, opacity: 0 }}
               transition={{ type: "spring", damping: 25 }}
-              className="absolute bottom-24 left-0 right-0 p-6"
+              className="flex h-full flex-col justify-end px-6 pb-[calc(96px+env(safe-area-inset-bottom))]"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex flex-col gap-2">
@@ -131,7 +132,7 @@ export function GlassNav() {
                     <Link
                       href={item.href}
                       onClick={() => setIsOpen(false)}
-                      className="flex items-center justify-between px-6 py-4 text-xl font-medium text-white bg-white/5 rounded-2xl border border-white/10 active:scale-95 transition-transform"
+                      className="flex items-center justify-between min-h-[44px] px-6 py-4 text-xl font-medium text-white bg-white/5 rounded-2xl border border-white/10 active:scale-95 transition-transform"
                     >
                       {item.label}
                     </Link>
