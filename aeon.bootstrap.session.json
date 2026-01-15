@@ -7,7 +7,8 @@
       "app/products/aeon/page.tsx",
       "app/team/page.tsx",
       "app/pricing/page.tsx",
-      "app/api/chat/route.ts"
+      "app/api/chat/route.ts",
+      "app/favicon.ico/route.ts"
     ],
     "components": [
       "components/landing/glass-nav.tsx",
@@ -50,6 +51,11 @@
       "status": "complete",
       "routes": ["/pricing"],
       "notes": "Private beta pricing page with contact-based pricing; no public tiers."
+    },
+    "favicon_route": {
+      "status": "complete",
+      "routes": ["/favicon.ico"],
+      "notes": "Serves a lightweight favicon response to eliminate 404 warnings."
     },
     "api_chat": {
       "status": "in_progress",
