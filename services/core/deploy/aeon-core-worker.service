@@ -1,0 +1,25 @@
+[Unit]
+Description=AEON Core durable execution worker
+After=postgresql.service
+
+[Service]
+User=aeon_core
+Group=aeon_core
+WorkingDirectory=/opt/aeon-core/current/services/core
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONPATH=/opt/aeon-core/current/services/core:/opt/aeon-core/current/modules/reference
+EnvironmentFile=/etc/aeon-core/worker.env
+ExecStart=/opt/aeon-core/venv/bin/python -m aeon_core.worker
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=45
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+UMask=0077
+MemoryMax=256M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

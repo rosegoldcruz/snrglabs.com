@@ -1,0 +1,24 @@
+[Unit]
+Description=AEON Core v1 API
+After=postgresql.service
+
+[Service]
+User=aeon_core
+Group=aeon_core
+WorkingDirectory=/opt/aeon-core/current/services/core
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONPATH=/opt/aeon-core/current/services/core:/opt/aeon-core/current/modules/reference
+EnvironmentFile=/etc/aeon-core/api.env
+ExecStart=/opt/aeon-core/venv/bin/uvicorn aeon_core.api:create_app --factory --host 127.0.0.1 --port 18820 --limit-concurrency 48 --no-server-header --no-access-log
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+UMask=0077
+MemoryMax=256M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

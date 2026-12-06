@@ -1,0 +1,40 @@
+[
+  {
+    "provider": "deepseek",
+    "model": "deepseek-flash",
+    "endpoint": "https://api.deepseek.com/chat/completions",
+    "credential_env": "DEEPSEEK_API_KEY",
+    "input_nanos_per_token": 150,
+    "cached_input_nanos_per_token": 3,
+    "output_nanos_per_token": 600,
+    "thinking": "disabled"
+  },
+  {
+    "provider": "deepseek",
+    "model": "deepseek-v4-pro",
+    "endpoint": "https://api.deepseek.com/chat/completions",
+    "credential_env": "DEEPSEEK_API_KEY",
+    "input_nanos_per_token": 660,
+    "cached_input_nanos_per_token": 22,
+    "output_nanos_per_token": 1980,
+    "thinking": "enabled"
+  },
+  {
+    "provider": "groq",
+    "model": "openai/gpt-oss-20b",
+    "endpoint": "https://api.groq.com/openai/v1/chat/completions",
+    "credential_env": "GROQ_API_KEY",
+    "input_nanos_per_token": 170,
+    "output_nanos_per_token": 360,
+    "completion_limit_parameter": "max_completion_tokens"
+  },
+  {
+    "provider": "gemini",
+    "model": "gemini-3.1-flash-lite",
+    "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    "credential_env": "GEMINI_API_KEY",
+    "input_nanos_per_token": 250,
+    "cached_input_nanos_per_token": 25,
+    "output_nanos_per_token": 1500
+  }
+]
