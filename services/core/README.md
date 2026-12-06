@@ -33,7 +33,7 @@ Send an RS256 bearer token with the configured issuer and audience. Core enrolls
 
 The reference request is `{"module":"reference.v1","operation":"note","tier":"routine","input":{"brief":"Record that the maintenance window passed."}}`.
 
-The API durably reserves a credit when accepting a reference job and enforces each tenant's per-module open-job cap. The PostgreSQL worker claims jobs with `SKIP LOCKED`. Success commits the artifact, charge and terminal events together. Failure releases the credit and retains measured provider usage. An expired claim fails with `worker_interrupted`, and an unresolved provider call is marked `unknown`. The worker leaves such calls for operator reconciliation because sending the same request again could bill twice. Pending jobs survive process restarts.
+The API durably reserves a credit when accepting a reference job and enforces each tenant's per-module open-job cap. The PostgreSQL worker claims jobs with `SKIP LOCKED`. Success commits the artifact, charge and terminal events together. A failed job consumes its reservation if provider usage was measured at settlement and releases it otherwise. An expired claim fails with `worker_interrupted`, and an unresolved provider call is marked `unknown`. The worker leaves such calls for operator reconciliation because sending the same request again could bill twice. Pending jobs survive process restarts.
 
 The append-only ledger uses integer credits and a unique source reference for grants and future redemption entries. A trusted future redemption handler can post a credit grant against a unique external transaction ID; this build has no token or payment integration. Provider accounting is separate. USD nanodollar values are estimates derived from measured tokens and configured rates. Provider invoices remain authoritative.
 
@@ -78,3 +78,9 @@ The server reference uses Groq for routine jobs based on the measured cost and l
 7. Preserve the previous release pointer and take a protected `pg_dump -Fc` of `aeon_core` before a schema upgrade. For an application rollback, stop the worker, switch to the previous compatible release and restart both Core units. Keep the database and its ledger. Restore a migration backup into a separately named database and verify receipts before any database cutover.
 
 The acceptance deployment uses local machine JWTs and loopback access. Customer OIDC enrollment, public ingress, payment integration and retention policy are rollout items. Binary media storage, multi-step user products, and the ten sidebar modules have their own future directives.
+
+## Server acceptance on December 6, 2026
+
+- The Core API and worker ran on the AEON server. Missing credentials, a wrong JWT audience and cross-tenant access were rejected. Identical submissions returned the same job ID and reserved credits once.
+- A Groq GPT-OSS 20B routine job and a DeepSeek V4 Pro advanced job each executed `create_note`, persisted an exact reference artifact and consumed one credit. Routine measured 221 input and 118 output tokens. Advanced measured 472 input and 153 output tokens, including 384 cached input tokens. Artifacts and status survived restarts. SSE replay resumed from the last event ID.
+- The five Core and reference tests passed on a fresh private PostgreSQL 16 cluster. The existing Next.js interface compiled with the frozen pnpm lockfile and generated 37 static pages. Core deploys separately from that build.

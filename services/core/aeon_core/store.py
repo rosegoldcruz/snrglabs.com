@@ -134,7 +134,7 @@ class Store:
                           j.started_at, j.finished_at, a.id AS artifact_id,
                           u.provider, u.model, u.status AS usage_status, u.input_tokens, u.output_tokens,
                           u.cached_tokens, u.estimate_usd_nanos, u.latency_ms,
-                          CASE WHEN j.status = 'succeeded' THEN j.credits ELSE 0 END AS credits_consumed
+                          j.charged_credits AS credits_consumed
                    FROM jobs j JOIN memberships m ON (m.tenant_id, m.subject) = (j.tenant_id, %s)
                    LEFT JOIN artifacts a ON (a.tenant_id, a.job_id) = (j.tenant_id, j.id)
                    LEFT JOIN usage_receipts u ON (u.tenant_id, u.job_id) = (j.tenant_id, j.id)
@@ -266,9 +266,17 @@ class Store:
                 return
             tenant, job_id, credits = row["tenant_id"], row["id"], row["credits"]
             state = "succeeded" if failure is None else "failed"
+            usage = db.execute(
+                "SELECT status FROM usage_receipts WHERE job_id = %s FOR UPDATE",
+                (job_id,),
+            ).fetchone()
+            charge = failure is None or (
+                usage is not None and usage["status"] == "measured"
+            )
             db.execute(
-                "UPDATE jobs SET status = %s, failure_code = %s, finished_at = now(), lease_until = NULL WHERE id = %s",
-                (state, failure, job_id),
+                """UPDATE jobs SET status = %s, failure_code = %s, charged_credits = %s,
+                   finished_at = now(), lease_until = NULL WHERE id = %s""",
+                (state, failure, credits if charge else 0, job_id),
             )
             if artifact is not None:
                 artifact_id = uuid4()
@@ -288,19 +296,20 @@ class Store:
                     "UPDATE usage_receipts SET status = 'unknown' WHERE job_id = %s AND status = 'pending'",
                     (job_id,),
                 )
+            if charge:
+                ledger_entry(db, tenant, job_id, "consume", str(job_id), 0, -credits)
+            else:
                 ledger_entry(
                     db, tenant, job_id, "release", str(job_id), credits, -credits
                 )
-            else:
-                ledger_entry(db, tenant, job_id, "consume", str(job_id), 0, -credits)
             publish(db, tenant, job_id, state, {"code": failure} if failure else {})
-            logger.info(
-                "job=%s module=%s status=%s failure_code=%s",
-                job_id,
-                row["module"],
-                state,
-                failure,
-            )
+        logger.info(
+            "job=%s module=%s status=%s failure_code=%s",
+            job_id,
+            row["module"],
+            state,
+            failure,
+        )
 
     def expire(self) -> None:
         with self.connect() as db:

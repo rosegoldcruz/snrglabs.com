@@ -271,11 +271,11 @@ class FoundationTests(unittest.TestCase):
         ).json()
         self.assertEqual(
             (detail["status"], detail["usage_status"], detail["credits_consumed"]),
-            ("failed", "measured", 0),
+            ("failed", "measured", 1),
         )
         self.assertEqual(
             self.client.get(self.prefix + "/credits", headers=self.header).json(),
-            {"available_credits": 2, "held_credits": 0},
+            {"available_credits": 1, "held_credits": 0},
         )
 
     def test_expired_claim_becomes_auditable_failure(self):
