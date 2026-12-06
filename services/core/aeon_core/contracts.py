@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 JsonObject = dict[str, Any]
 Tier = Literal["routine", "advanced"]
+MODULE_CONTRACT_VERSION = 1
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,7 @@ class Module:
     name: str
     version: int
     operations: tuple[Operation, ...]
+    contract_version: int = MODULE_CONTRACT_VERSION
 
     @property
     def identifier(self) -> str:
@@ -61,6 +63,10 @@ class Registry:
         self.operations: dict[tuple[str, str], Operation] = {}
         for path in module_paths:
             module: Module = import_module(path).MODULE
+            if module.contract_version != MODULE_CONTRACT_VERSION:
+                raise ValueError(
+                    f"Unsupported Core module contract for {module.identifier}"
+                )
             for operation in module.operations:
                 key = (module.identifier, operation.name)
                 names = {tool.name for tool in operation.tools}

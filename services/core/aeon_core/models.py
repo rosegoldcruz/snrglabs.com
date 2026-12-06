@@ -75,13 +75,23 @@ class Usage:
 class Completion:
     message: JsonObject
     usage: Usage | None
+    request_id: str | None = None
 
 
 class ProviderFailure(Exception):
-    def __init__(self, code: str, *, rejected: bool = False):
+    def __init__(
+        self,
+        code: str,
+        *,
+        rejected: bool = False,
+        usage: Usage | None = None,
+        request_id: str | None = None,
+    ):
         super().__init__(code)
         self.code = code
         self.rejected = rejected
+        self.usage = usage
+        self.request_id = request_id
 
 
 class InvalidToolCall(Exception):
@@ -107,7 +117,9 @@ def parse_tool_call(
     return tool, arguments
 
 
-def measure_usage(model: Model, body: JsonObject, latency: int) -> Usage | None:
+def measure_usage(
+    model: Model, body: JsonObject, latency: int, request_id: str | None
+) -> Usage | None:
     usage = body.get("usage")
     if not isinstance(usage, dict):
         return None
@@ -132,14 +144,13 @@ def measure_usage(model: Model, body: JsonObject, latency: int) -> Usage | None:
         + cached * cache_rate
         + output_tokens * model.output_nanos_per_token
     )
-    request_id = body.get("id")
     return Usage(
         input_tokens,
         output_tokens,
         cached,
         cost,
         latency,
-        request_id[:200] if isinstance(request_id, str) else None,
+        request_id,
     )
 
 
@@ -167,22 +178,40 @@ class ModelGateway:
         except httpx.HTTPError as exc:
             raise ProviderFailure("provider_transport") from exc
         latency = round((time.monotonic() - start) * 1000)
-        if not response.is_success:
-            rejected = response.status_code in {400, 401, 402, 403, 404, 422, 429}
-            raise ProviderFailure(
-                f"provider_http_{response.status_code}", rejected=rejected
-            )
+        header_id = response.headers.get("x-request-id") or response.headers.get(
+            "request-id"
+        )
         try:
             body = response.json()
         except ValueError as exc:
-            raise ProviderFailure("provider_invalid_json") from exc
+            if response.is_success:
+                raise ProviderFailure(
+                    "provider_invalid_json",
+                    request_id=header_id[:200] if header_id else None,
+                ) from exc
+            body = None
+        body_id = body.get("id") if isinstance(body, dict) else None
+        request_id = body_id if isinstance(body_id, str) and body_id else header_id
+        request_id = request_id[:200] if request_id else None
+        usage = (
+            measure_usage(model, body, latency, request_id)
+            if isinstance(body, dict)
+            else None
+        )
+        if not response.is_success:
+            rejected = response.status_code in {400, 401, 402, 403, 404, 422, 429}
+            raise ProviderFailure(
+                f"provider_http_{response.status_code}",
+                rejected=rejected,
+                usage=usage,
+                request_id=request_id,
+            )
         if not isinstance(body, dict):
-            raise ProviderFailure("provider_invalid_response")
+            raise ProviderFailure("provider_invalid_response", request_id=request_id)
         try:
             message = body["choices"][0]["message"]
         except (KeyError, IndexError, TypeError):
             message = {}
         return Completion(
-            message if isinstance(message, dict) else {},
-            measure_usage(model, body, latency),
+            message if isinstance(message, dict) else {}, usage, request_id
         )

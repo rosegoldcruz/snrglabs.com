@@ -3,9 +3,10 @@ import os
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import httpx
@@ -17,8 +18,8 @@ from fastapi.testclient import TestClient
 from aeon_core.api import create_app
 from aeon_core.auth import member_key
 from aeon_core.contracts import Registry
-from aeon_core.models import ModelGateway
-from aeon_core.store import Store, ledger_entry
+from aeon_core.models import Model, ModelGateway, Usage
+from aeon_core.store import Store, StoreError, ledger_entry
 from aeon_core.worker import execute
 
 ISSUER = "https://example.invalid/aeon-test"
@@ -121,6 +122,28 @@ class FoundationTests(unittest.TestCase):
             self.prefix + "/jobs", headers=self.header, json=self.request
         )
 
+    def job_detail(self, job):
+        response = self.client.get(self.prefix + f"/jobs/{job}", headers=self.header)
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def balance(self):
+        return self.client.get(self.prefix + "/credits", headers=self.header).json()
+
+    def ledger(self, job):
+        with psycopg.connect(self.admin_dsn) as db:
+            return db.execute(
+                "SELECT kind, available_delta, held_delta FROM credit_ledger WHERE job_id=%s ORDER BY id",
+                (job,),
+            ).fetchall()
+
+    def run_with_provider(self, provider):
+        job = self.store.claim()
+        self.assertIsNotNone(job)
+        with httpx.Client(transport=httpx.MockTransport(provider)) as client:
+            execute(self.store, self.registry, ModelGateway(client), job)
+        return job
+
     def finish_with(self, arguments):
         response = {
             "id": "fixture-request",
@@ -151,11 +174,7 @@ class FoundationTests(unittest.TestCase):
             self.assertEqual(posted["tools"][0]["function"]["name"], "create_note")
             return httpx.Response(200, json=response)
 
-        job = self.store.claim()
-        self.assertIsNotNone(job)
-        with httpx.Client(transport=httpx.MockTransport(provider)) as client:
-            execute(self.store, self.registry, ModelGateway(client), job)
-        return str(job["id"])
+        return str(self.run_with_provider(provider)["id"])
 
     def test_success_isolation_stream_resume_and_metering(self):
         first = self.submit()
@@ -273,19 +292,29 @@ class FoundationTests(unittest.TestCase):
             (detail["status"], detail["usage_status"], detail["credits_consumed"]),
             ("failed", "measured", 1),
         )
+        self.assertEqual(detail["billing_status"], "charged")
+        self.assertIsNone(detail["artifact_id"])
         self.assertEqual(
             self.client.get(self.prefix + "/credits", headers=self.header).json(),
             {"available_credits": 1, "held_credits": 0},
         )
 
-    def test_expired_claim_becomes_auditable_failure(self):
+    def test_interrupted_call_holds_then_settles_late_usage_once(self):
         job = self.submit().json()["id"]
         claimed = self.store.claim()
-        from aeon_core.models import Model
-
         self.assertTrue(
             self.store.begin_provider(claimed, Model.model_validate(PROVIDER))
         )
+        self.assertFalse(
+            self.store.begin_provider(claimed, Model.model_validate(PROVIDER))
+        )
+
+        def must_not_retry(request):
+            self.fail("Provider dispatch was repeated")
+
+        with httpx.Client(transport=httpx.MockTransport(must_not_retry)) as client:
+            execute(self.store, self.registry, ModelGateway(client), claimed)
+        self.assertEqual(self.job_detail(job)["status"], "running")
         with psycopg.connect(self.admin_dsn) as db:
             db.execute(
                 "UPDATE jobs SET lease_until=now()-interval '1 minute' WHERE id=%s",
@@ -297,13 +326,246 @@ class FoundationTests(unittest.TestCase):
             self.prefix + f"/jobs/{job}", headers=self.header
         ).json()
         self.assertEqual(
-            (detail["failure_code"], detail["usage_status"]),
-            ("worker_interrupted", "unknown"),
+            (detail["failure_code"], detail["usage_status"], detail["billing_status"]),
+            ("worker_interrupted", "unknown", "review"),
+        )
+        self.assertEqual(self.balance(), {"available_credits": 1, "held_credits": 1})
+        self.assertEqual(self.submit().json()["id"], job)
+        self.assertIsNone(self.store.claim())
+        events = self.client.get(
+            self.prefix + f"/jobs/{job}/events", headers=self.header
+        ).text
+        cursor = [
+            line.partition(": ")[2]
+            for line in events.splitlines()
+            if line.startswith("id: ")
+        ][-1]
+        measured = Usage(50, 10, 0, 20000, 100, "late-provider-response")
+        with ThreadPoolExecutor(max_workers=4) as workers:
+            results = list(
+                workers.map(
+                    lambda _: self.store.save_usage(claimed, measured, "unknown"),
+                    range(4),
+                )
+            )
+        self.assertEqual(results, [False] * 4)
+        self.store.finish(claimed, failure="worker_interrupted", expired=True)
+        detail = self.job_detail(job)
+        self.assertEqual(
+            (detail["status"], detail["billing_status"], detail["credits_consumed"]),
+            ("failed", "charged", 1),
+        )
+        self.assertEqual(self.balance(), {"available_credits": 1, "held_credits": 0})
+        self.assertEqual(self.ledger(job), [("reserve", -1, 1), ("consume", 0, -1)])
+        replay = self.client.get(
+            self.prefix + f"/jobs/{job}/events",
+            headers={**self.header, "Last-Event-ID": cursor},
+        ).text
+        self.assertEqual(replay.count("event: billing_reconciled"), 1)
+
+    def test_interrupted_before_dispatch_releases_credits(self):
+        claimed = self.submit().json()["id"]
+        self.assertEqual(str(self.store.claim()["id"]), claimed)
+        with psycopg.connect(self.admin_dsn) as db:
+            db.execute("UPDATE jobs SET lease_until=now() WHERE id=%s", (claimed,))
+        self.store.expire()
+        detail = self.job_detail(claimed)
+        self.assertEqual(
+            (detail["failure_code"], detail["usage_status"], detail["billing_status"]),
+            ("worker_interrupted", None, "released"),
+        )
+        self.assertEqual(self.ledger(claimed), [("reserve", -1, 1), ("release", 1, -1)])
+
+    def test_provider_error_with_reported_usage_is_billable(self):
+        job_id = self.submit().json()["id"]
+        executed = self.run_with_provider(
+            lambda _: httpx.Response(
+                503,
+                headers={"x-request-id": "fixture-error"},
+                json={
+                    "error": {"code": "fixture_failed_after_processing"},
+                    "usage": {"prompt_tokens": 50, "completion_tokens": 10},
+                },
+            ),
+        )
+        self.assertEqual(str(executed["id"]), job_id)
+        job = self.job_detail(job_id)
+        self.assertEqual(
+            (
+                job["failure_code"],
+                job["usage_status"],
+                job["billing_status"],
+                job["estimate_usd_nanos"],
+            ),
+            ("provider_http_503", "measured", "charged", 20_000),
+        )
+        self.assertEqual(self.ledger(job_id), [("reserve", -1, 1), ("consume", 0, -1)])
+        with psycopg.connect(self.admin_dsn) as db:
+            self.assertEqual(
+                db.execute(
+                    "SELECT request_id FROM usage_receipts WHERE job_id=%s", (job_id,)
+                ).fetchone(),
+                ("fixture-error",),
+            )
+
+    def test_worker_does_not_run_tool_after_its_claim_expires(self):
+        job_id = self.submit().json()["id"]
+        operation = self.registry.operations[(MODULE, "note")]
+        tool_handler = Mock()
+        instrumented = replace(
+            operation, tools=(replace(operation.tools[0], execute=tool_handler),)
+        )
+
+        def slow_response(_request):
+            with psycopg.connect(self.admin_dsn) as db:
+                db.execute("UPDATE jobs SET lease_until=now() WHERE id=%s", (job_id,))
+            self.store.expire()
+            return httpx.Response(
+                200,
+                json={
+                    "usage": {"prompt_tokens": 80, "completion_tokens": 5},
+                    "choices": [
+                        {
+                            "message": {
+                                "tool_calls": [
+                                    {
+                                        "type": "function",
+                                        "function": {
+                                            "name": "create_note",
+                                            "arguments": json.dumps(
+                                                {
+                                                    "title": "Late",
+                                                    "category": "verification",
+                                                    "summary": "Late response.",
+                                                }
+                                            ),
+                                        },
+                                    }
+                                ]
+                            }
+                        }
+                    ],
+                },
+            )
+
+        with patch.dict(self.registry.operations, {(MODULE, "note"): instrumented}):
+            self.run_with_provider(slow_response)
+        tool_handler.assert_not_called()
+        job = self.job_detail(job_id)
+        self.assertEqual(
+            (
+                job["failure_code"],
+                job["billing_status"],
+                job["credits_consumed"],
+                job["artifact_id"],
+            ),
+            ("worker_interrupted", "charged", 1, None),
+        )
+
+    def test_explicit_retry_after_rejection_is_a_separate_job(self):
+        first = self.submit().json()["id"]
+        provider_calls = []
+
+        def rejected(request):
+            provider_calls.append(request)
+            return httpx.Response(429, text="limited")
+
+        self.run_with_provider(rejected)
+        self.assertEqual(self.job_detail(first)["billing_status"], "released")
+        self.assertEqual(self.submit().json()["id"], first)
+        self.assertIsNone(self.store.claim())
+        self.assertEqual(len(provider_calls), 1)
+        retry = self.client.post(
+            self.prefix + "/jobs",
+            headers={**self.header, "Idempotency-Key": "retry"},
+            json=self.request,
+        )
+        self.assertEqual(retry.status_code, 202)
+        second = retry.json()["id"]
+        self.assertNotEqual(first, second)
+        self.run_with_provider(rejected)
+        self.assertEqual(len(provider_calls), 2)
+        self.assertEqual(self.job_detail(second)["usage_status"], "rejected")
+        self.assertEqual(self.balance(), {"available_credits": 2, "held_credits": 0})
+        self.assertEqual(self.ledger(first), self.ledger(second))
+
+    def test_operator_reconciles_unknown_cost_with_idempotent_evidence(self):
+        first = self.submit().json()["id"]
+        self.run_with_provider(lambda _: httpx.Response(504))
+        job = self.job_detail(first)
+        self.assertEqual(
+            (job["usage_status"], job["billing_status"]), ("unknown", "review")
+        )
+        operator = Store(self.admin_dsn)
+        with ThreadPoolExecutor(max_workers=4) as workers:
+            states = list(
+                workers.map(
+                    lambda _: operator.reconcile(first, "export-line-1", 22000),
+                    range(4),
+                )
+            )
+        self.assertEqual(states, ["charged"] * 4)
+        self.assertEqual(self.ledger(first), [("reserve", -1, 1), ("consume", 0, -1)])
+        self.assertEqual(self.job_detail(first)["confirmed_cost_usd_nanos"], 22000)
+        self.assertIsNone(self.job_detail(first)["input_tokens"])
+        with self.assertRaisesRegex(StoreError, "billing_evidence_conflict"):
+            operator.reconcile(first, "export-line-1", 22001)
+
+        retry = self.client.post(
+            self.prefix + "/jobs",
+            headers={**self.header, "Idempotency-Key": "second"},
+            json=self.request,
+        )
+        second = retry.json()["id"]
+        self.run_with_provider(lambda _: httpx.Response(504))
+        with self.assertRaisesRegex(StoreError, "billing_evidence_already_used"):
+            operator.reconcile(second, "export-line-1", 22000)
+        self.assertEqual(operator.reconcile(second, "export-line-2", 0), "released")
+        self.assertEqual(operator.reconcile(second, "export-line-2", 0), "released")
+        self.assertEqual(self.ledger(second), [("reserve", -1, 1), ("release", 1, -1)])
+        self.assertEqual(self.balance(), {"available_credits": 1, "held_credits": 0})
+
+    def test_legacy_released_charge_can_settle_after_funding(self):
+        first = self.submit().json()["id"]
+        self.run_with_provider(lambda _: httpx.Response(504))
+        # Materialize the released state produced by the previous version.
+        with psycopg.connect(self.admin_dsn) as db:
+            ledger_entry(db, self.tenant, first, "release", first, 1, -1)
+            db.execute(
+                "UPDATE jobs SET billing_status='released' WHERE id=%s", (first,)
+            )
+        for key in ("spent-1", "spent-2"):
+            response = self.client.post(
+                self.prefix + "/jobs",
+                headers={**self.header, "Idempotency-Key": key},
+                json=self.request,
+            )
+            self.assertEqual(response.status_code, 202)
+            self.finish_with(
+                {
+                    "title": key,
+                    "category": "verification",
+                    "summary": "Spent one released credit.",
+                }
+            )
+        operator = Store(self.admin_dsn)
+        self.assertEqual(
+            operator.reconcile(first, "historical-export", 1000), "awaiting_credits"
+        )
+        self.assertEqual(self.balance(), {"available_credits": 0, "held_credits": 0})
+        with psycopg.connect(self.admin_dsn) as db:
+            ledger_entry(db, self.tenant, None, "grant", "historical-funding", 1, 0)
+        self.assertEqual(
+            operator.reconcile(first, "historical-export", 1000), "charged"
         )
         self.assertEqual(
-            self.client.get(self.prefix + "/credits", headers=self.header).json(),
-            {"available_credits": 2, "held_credits": 0},
+            operator.reconcile(first, "historical-export", 1000), "charged"
         )
+        self.assertEqual(
+            self.ledger(first),
+            [("reserve", -1, 1), ("release", 1, -1), ("reconcile", -1, 0)],
+        )
+        self.assertEqual(self.balance(), {"available_credits": 0, "held_credits": 0})
 
 
 if __name__ == "__main__":

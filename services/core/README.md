@@ -11,33 +11,37 @@ AEON Core is a separately deployable API and worker in the `snrglabs.com` monore
 
 ## Module contract
 
-Register an installed Python module path in `AEON_MODULES`. Export a `Module` manifest with a name, version and operations. Each operation defines a Pydantic input model, its harness function, an explicit credit price and a local tool allowlist. Each tool defines a JSON Schema and a handler. The reference package shows the manifest, harness and independent unit tests. Import the versioned Core contract from `aeon_core.contracts`.
-
-The harness receives a validated request and the Core execution context. The v1 context can perform one model call per job, validates its selected tool and arguments and returns the tool result to the module. Operations return a bounded JSON artifact. Modules can use their own stores for workflow state and submit subsequent jobs using stable idempotency keys. Core meters each job independently. Installed Python modules are trusted deployment code. Tool actions should be replay-safe and use their own idempotency controls when they write to external systems.
-
-Deploy a module by placing its package on `PYTHONPATH`, adding it to `AEON_MODULES` for the API and worker, then granting its version to the relevant tenants. Keep existing versioned operations installed until queued jobs have drained. The `routine` and `advanced` profiles are configured server-side. A tenant must have an explicit advanced grant. Model choice, provider URL and pricing are snapshotted when a job is accepted. A client supplies a tier and can never set the provider URL or credential.
+The [v1 module integration contract](MODULE_CONTRACT_V1.md) defines tool registration, job submission and retry, event consumption, artifact storage and credit settlement.
 
 The transport supports Chat Completions-compatible tool calling with measured token usage. A model catalog entry contains `provider`, `model`, the full `endpoint`, optional `credential_env`, input and output rates, and optional cached-input rate. `deploy/benchmark-models.json` has tested provider configurations. Meta and GLM can be configured through a compatible serving endpoint, as can OpenAI and private inference. Verify model access, tool-call format, returned usage and rates before enabling an additional model. Direct OpenAI, Meta and GLM calls were outside the live benchmark.
 
-## API v1
+## Reconcile failed-job billing
 
-Send an RS256 bearer token with the configured issuer and audience. Core enrolls a principal by issuer and subject and checks tenant membership on every operation. The reference job and artifact are visible to members of the same tenant. A caller with another tenant's job or artifact identifier receives `404`.
+Provider usage can arrive after a failure or interruption. Core keeps uncertain charges in review. A late provider response can settle the hold automatically. If the worker never receives the response, use provider billing evidence to resolve the same job.
 
-| Method | Path relative to `/v1/tenants/{tenant}` | Behavior |
-| --- | --- | --- |
-| POST | `/jobs` | Accepts `{module, operation, tier, input}` and requires `Idempotency-Key`. Returns the durable job ID. A matching replay returns the same ID. |
-| GET | `/jobs/{id}` | Returns execution status, artifact ID, provider usage and charged credits. |
-| GET | `/jobs/{id}/events` | Streams persisted SSE events. Reconnect with `Last-Event-ID` and close when a terminal event arrives. Connections are capped at 60 seconds. |
-| GET | `/artifacts/{id}` | Returns the authorized persisted JSON artifact. |
-| GET | `/credits` | Returns available and held tenant credits. |
+Using the operator's database role, identify the failed job and its provider. Match it to a unique provider request or export line using the recorded request ID when available. When Core has no request ID, use the dispatch timestamp and the provider's records to establish a unique match. Keep the job under review when the evidence remains ambiguous.
 
-The reference request is `{"module":"reference.v1","operation":"note","tier":"routine","input":{"brief":"Record that the maintenance window passed."}}`.
+```sql
+SELECT j.id, j.billing_status, e.created_at AS dispatched_at, j.finished_at,
+       u.provider, u.model, u.request_id, u.status, u.reconciliation_ref
+FROM jobs j JOIN usage_receipts u ON u.job_id = j.id
+LEFT JOIN job_events e ON e.job_id = j.id AND e.kind = 'provider_started'
+WHERE j.status = 'failed'
+  AND (j.billing_status IN ('review', 'awaiting_credits')
+       OR (j.billing_status = 'released' AND u.reconciliation_ref IS NULL
+           AND (u.status = 'unknown'
+                OR (u.status = 'measured' AND u.input_tokens + u.output_tokens > 0))));
+```
 
-The API durably reserves a credit when accepting a reference job and enforces each tenant's per-module open-job cap. The PostgreSQL worker claims jobs with `SKIP LOCKED`. Success commits the artifact, charge and terminal events together. A failed job consumes its reservation if provider usage was measured at settlement and releases it otherwise. An expired claim fails with `worker_interrupted`, and an unresolved provider call is marked `unknown`. The worker leaves such calls for operator reconciliation because sending the same request again could bill twice. Pending jobs survive process restarts.
+Set `AEON_ADMIN_DATABASE_URL` to the operator's DSN and run `reconcile` with a unique provider record reference and the verified cost in USD nanodollars. For example, `150000` represents USD $0.00015. Use `0` only when evidence confirms there was no charge.
 
-The append-only ledger uses integer credits and a unique source reference for grants and future redemption entries. A trusted future redemption handler can post a credit grant against a unique external transaction ID; this build has no token or payment integration. Provider accounting is separate. USD nanodollar values are estimates derived from measured tokens and configured rates. Provider invoices remain authoritative.
+```sh
+python -m aeon_core.admin reconcile JOB_ID --evidence PROVIDER_RECORD_ID --cost-usd-nanos 150000
+```
 
-The API limits bodies to 8 KiB and the reference bounds artifacts, messages and generation. systemd limits process resources. Journal entries record job ID, module, outcome and sanitized failure code. The API's `/healthz` checks database readiness. Pending and unknown usage records and failed jobs are available for operations review.
+An identical reconciliation can be retried safely. Core rejects conflicting evidence or an evidence reference already assigned to another job from the same provider. For a historical job whose credits were already released, Core posts one late debit when funds are available. If funds are insufficient, it records the verified charge and returns `awaiting_credits`. Retry the same command after the tenant has funds. The original ledger entries and job outcome remain auditable.
+
+The API limits request bodies to 8 KiB. systemd limits process resources. Journal entries record job ID, module, outcome and sanitized failure code. The API's `/healthz` checks database and schema readiness.
 
 ## Testing and benchmark
 
@@ -49,7 +53,7 @@ uv run --frozen ruff check aeon_core tests ../../modules/reference
 PYTHONPATH=.:../../modules/reference uv run --frozen python tests/run_postgres.py
 ```
 
-The acceptance suite uses a private transient PostgreSQL cluster and tests signed identity, cross-tenant reads, independent module acceptance, concurrent idempotency, limits, credits, failed tool output, interrupted execution and SSE replay. The benchmark can be run separately with approved provider credentials in the process environment:
+The acceptance suite uses a private transient PostgreSQL cluster and covers provider errors with measured charges, failed tools, retry behavior, duplicate settlement, interruption before and after provider dispatch, late usage, historical released credits, tenant isolation and SSE replay. Run the benchmark separately with approved provider credentials in the process environment.
 
 ```sh
 export AEON_MODULES='["aeon_reference.module"]'
@@ -75,7 +79,7 @@ The server reference uses Groq for routine jobs based on the measured cost and l
 4. Create root-owned `/etc/aeon-core/api.env` and `worker.env` with `AEON_DATABASE_URL`, `AEON_MODULES` and `AEON_MODELS_FILE`. Configure `AEON_AUTH_ISSUER`, `AEON_AUTH_AUDIENCE` and one of `AEON_AUTH_JWKS_URL` or `AEON_AUTH_JWKS_FILE` for the API. For OIDC use an audience dedicated to Core access tokens and enroll Keycloak `sub` values under the matching issuer. Add worker `LoadCredential` entries in a unit drop-in, with credential IDs matching `credential_env` in the catalog. Keep the provider keys out of the API environment.
 5. Enroll test or approved subjects with `python -m aeon_core.admin enroll TENANT NAME SUBJECT reference.v1 --issuer ISSUER`. Add credits with `python -m aeon_core.admin grant TENANT AMOUNT UNIQUE_SOURCE`. Both commands use the operator's database role. A repeated grant reference applies once.
 6. Install the `deploy/aeon-core-*.service` units, reload systemd and enable/start both. The API listens only on `127.0.0.1:18820`. Check authenticated submission, live events, artifact, usage, balance and restart persistence before exposing a route to customers.
-7. Preserve the previous release pointer and take a protected `pg_dump -Fc` of `aeon_core` before a schema upgrade. For an application rollback, stop the worker, switch to the previous compatible release and restart both Core units. Keep the database and its ledger. Restore a migration backup into a separately named database and verify receipts before any database cutover.
+7. Preserve the previous release pointer and take a protected `pg_dump -Fc` of `aeon_core` before a schema upgrade. Pause admission and stop the worker while applying a billing migration. For an application rollback, use a release that understands the current billing states. If none is available, keep the worker stopped and retain the database for forward recovery. Restore a migration backup into a separately named database and verify receipts before any database cutover.
 
 The acceptance deployment uses local machine JWTs and loopback access. Customer OIDC enrollment, public ingress, payment integration and retention policy are rollout items. Binary media storage, multi-step user products, and the ten sidebar modules have their own future directives.
 
@@ -84,3 +88,7 @@ The acceptance deployment uses local machine JWTs and loopback access. Customer 
 - The Core API and worker ran on the AEON server. Missing credentials, a wrong JWT audience and cross-tenant access were rejected. Identical submissions returned the same job ID and reserved credits once.
 - A Groq GPT-OSS 20B routine job and a DeepSeek V4 Pro advanced job each executed `create_note`, persisted an exact reference artifact and consumed one credit. Routine measured 221 input and 118 output tokens. Advanced measured 472 input and 153 output tokens, including 384 cached input tokens. Artifacts and status survived restarts. SSE replay resumed from the last event ID.
 - The five Core and reference tests passed on a fresh private PostgreSQL 16 cluster. The existing Next.js interface compiled with the frozen pnpm lockfile and generated 37 static pages. Core deploys separately from that build.
+
+## Stable baseline
+
+The `aeon-core-v1.0.0` tag pins the loopback deployment and the [v1 integration contract](MODULE_CONTRACT_V1.md). The baseline passed 12 automated tests. The billing migration was rehearsed on an isolated restore of the live PostgreSQL database and preserved its three jobs, three artifacts and seven ledger entries. Reapplying it made no additional changes.

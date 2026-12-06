@@ -8,7 +8,7 @@ from psycopg import sql
 
 from aeon_core.auth import member_key
 from aeon_core.config import required_env
-from aeon_core.store import ledger_entry
+from aeon_core.store import Store, StoreError, ledger_entry
 
 
 def migrate(db, directory: Path, runtime_role: str) -> None:
@@ -99,10 +99,28 @@ def main() -> None:
     credits.add_argument("tenant", type=UUID)
     credits.add_argument("amount", type=int)
     credits.add_argument("source")
+    reconciliation = actions.add_parser("reconcile")
+    reconciliation.add_argument("job", type=UUID)
+    reconciliation.add_argument(
+        "--evidence",
+        required=True,
+        help="Unique provider record reference for this job",
+    )
+    reconciliation.add_argument(
+        "--cost-usd-nanos",
+        type=int,
+        required=True,
+        help="Verified provider charge, or 0 for a confirmed no-charge",
+    )
     args = parser.parse_args()
-    with psycopg.connect(
-        required_env("AEON_ADMIN_DATABASE_URL"), connect_timeout=4
-    ) as db:
+    dsn = required_env("AEON_ADMIN_DATABASE_URL")
+    if args.action == "reconcile":
+        try:
+            print(Store(dsn).reconcile(args.job, args.evidence, args.cost_usd_nanos))
+        except StoreError as exc:
+            raise SystemExit(exc.code) from None
+        return
+    with psycopg.connect(dsn, connect_timeout=4) as db:
         if args.action == "migrate":
             migrate(db, args.directory, args.runtime_role)
         elif args.action == "enroll":

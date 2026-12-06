@@ -22,6 +22,10 @@ from aeon_core.store import Store
 logger = logging.getLogger(__name__)
 
 
+class ExecutionUnavailable(Exception):
+    """The job has lost its lease or a provider call has already been dispatched."""
+
+
 class JobExecution:
     def __init__(
         self,
@@ -48,15 +52,21 @@ class JobExecution:
             raise InvalidToolCall("execution_limits_exceeded")
         self.called = True
         if not self.store.begin_provider(self.job, self.model):
-            raise InvalidToolCall("job_lease_lost")
+            raise ExecutionUnavailable()
         try:
             response = self.gateway.complete(self.model, messages, self.operation.tools)
         except ProviderFailure as exc:
             self.store.save_usage(
-                self.job, None, "rejected" if exc.rejected else "unknown"
+                self.job,
+                exc.usage,
+                "rejected" if exc.rejected else "unknown",
+                exc.request_id,
             )
             raise
-        self.store.save_usage(self.job, response.usage, "unknown")
+        if not self.store.save_usage(
+            self.job, response.usage, "unknown", response.request_id
+        ):
+            raise ExecutionUnavailable()
         if response.usage is None:
             raise ProviderFailure("provider_usage_missing")
         tool, arguments = parse_tool_call(response.message, self.operation.tools)
@@ -88,6 +98,8 @@ def execute(
             raise InvalidToolCall("invalid_artifact")
     except ProviderFailure as exc:
         store.finish(job, failure=exc.code)
+        return
+    except ExecutionUnavailable:
         return
     except (InvalidToolCall, ValidationError, ValueError, TypeError):
         store.finish(job, failure="invalid_tool_result")

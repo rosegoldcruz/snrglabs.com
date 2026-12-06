@@ -40,6 +40,73 @@ def ledger_entry(
     )
 
 
+def lock_billing(db, tenant: UUID, job: UUID) -> JsonObject | None:
+    # Match admission's lock order before touching a job or its usage receipt.
+    account = db.execute(
+        "SELECT available_credits FROM tenants WHERE id = %s FOR UPDATE",
+        (tenant,),
+    ).fetchone()
+    row = db.execute(
+        """SELECT *, lease_until <= clock_timestamp() AS is_expired FROM jobs
+           WHERE tenant_id = %s AND id = %s FOR UPDATE""",
+        (tenant, job),
+    ).fetchone()
+    return {**row, **account} if row is not None else None
+
+
+def billable(usage: JsonObject | None) -> bool | None:
+    if usage is None:
+        return False
+    confirmed = usage["confirmed_cost_usd_nanos"]
+    if confirmed is not None:
+        return confirmed > 0
+    if usage["status"] == "measured":
+        return usage["input_tokens"] + usage["output_tokens"] > 0
+    return False if usage["status"] == "rejected" else None
+
+
+def settle_credits(db, job: JsonObject, charge: bool | None) -> tuple[str, int]:
+    tenant, job_id, credits = job["tenant_id"], job["id"], job["credits"]
+    held = job["billing_status"] in {"reserved", "review"}
+    if charge is None:
+        return "review", 0
+    if not charge:
+        if held:
+            ledger_entry(db, tenant, job_id, "release", str(job_id), credits, -credits)
+        return "released", 0
+    if held:
+        ledger_entry(db, tenant, job_id, "consume", str(job_id), 0, -credits)
+    elif job["available_credits"] < credits:
+        return "awaiting_credits", 0
+    else:
+        ledger_entry(db, tenant, job_id, "reconcile", str(job_id), -credits, 0)
+    return "charged", credits
+
+
+def resolve_failed_billing(db, job: JsonObject, usage: JsonObject) -> str:
+    current = job["billing_status"]
+    charge = billable(usage)
+    if current == "charged" or charge is None:
+        return current
+    status, credits = settle_credits(db, job, charge)
+    if status != current:
+        db.execute(
+            "UPDATE jobs SET billing_status = %s, charged_credits = %s WHERE id = %s",
+            (status, credits, job["id"]),
+        )
+        publish(
+            db,
+            job["tenant_id"],
+            job["id"],
+            "billing_reconciled",
+            {
+                "billing_status": status,
+                "credits_consumed": credits,
+            },
+        )
+    return status
+
+
 class Store:
     def __init__(self, dsn: str):
         self.dsn = dsn
@@ -50,7 +117,7 @@ class Store:
     def ready(self) -> bool:
         try:
             with self.connect() as db:
-                db.execute("SELECT id FROM jobs LIMIT 0")
+                db.execute("SELECT billing_status FROM jobs LIMIT 0")
             return True
         except psycopg.Error:
             return False
@@ -134,7 +201,7 @@ class Store:
                           j.started_at, j.finished_at, a.id AS artifact_id,
                           u.provider, u.model, u.status AS usage_status, u.input_tokens, u.output_tokens,
                           u.cached_tokens, u.estimate_usd_nanos, u.latency_ms,
-                          j.charged_credits AS credits_consumed
+                          u.confirmed_cost_usd_nanos, j.billing_status, j.charged_credits AS credits_consumed
                    FROM jobs j JOIN memberships m ON (m.tenant_id, m.subject) = (j.tenant_id, %s)
                    LEFT JOIN artifacts a ON (a.tenant_id, a.job_id) = (j.tenant_id, j.id)
                    LEFT JOIN usage_receipts u ON (u.tenant_id, u.job_id) = (j.tenant_id, j.id)
@@ -203,15 +270,18 @@ class Store:
     def begin_provider(self, job: JsonObject, model: Model) -> bool:
         with self.connect() as db:
             row = db.execute(
-                "SELECT 1 FROM jobs WHERE id = %s AND status = 'running' AND lease_until > now() FOR UPDATE",
+                "SELECT 1 FROM jobs WHERE id = %s AND status = 'running' AND lease_until > clock_timestamp() FOR UPDATE",
                 (job["id"],),
             ).fetchone()
             if row is None:
                 return False
-            db.execute(
-                """INSERT INTO usage_receipts (tenant_id, job_id, provider, model, status) VALUES (%s, %s, %s, %s, 'pending')""",
+            inserted = db.execute(
+                """INSERT INTO usage_receipts (tenant_id, job_id, provider, model, status)
+                   VALUES (%s, %s, %s, %s, 'pending') ON CONFLICT (job_id) DO NOTHING RETURNING job_id""",
                 (job["tenant_id"], job["id"], model.provider, model.model),
-            )
+            ).fetchone()
+            if inserted is None:
+                return False
             publish(
                 db,
                 job["tenant_id"],
@@ -221,13 +291,22 @@ class Store:
             )
             return True
 
-    def save_usage(self, job: JsonObject, usage: Usage | None, status: str) -> None:
+    def save_usage(
+        self,
+        job: JsonObject,
+        usage: Usage | None,
+        status: str,
+        request_id: str | None = None,
+    ) -> bool:
         with self.connect() as db:
+            row = lock_billing(db, job["tenant_id"], job["id"])
+            if row is None:
+                return False
             if usage:
-                db.execute(
-                    """UPDATE usage_receipts SET status = 'measured', request_id = %s, input_tokens = %s,
+                receipt = db.execute(
+                    """UPDATE usage_receipts SET status = 'measured', request_id = COALESCE(%s, request_id), input_tokens = %s,
                               output_tokens = %s, cached_tokens = %s, estimate_usd_nanos = %s, latency_ms = %s
-                       WHERE job_id = %s AND status IN ('pending','unknown')""",
+                       WHERE job_id = %s AND status IN ('pending','unknown') RETURNING *""",
                     (
                         usage.request_id,
                         usage.input_tokens,
@@ -237,12 +316,58 @@ class Store:
                         usage.latency_ms,
                         job["id"],
                     ),
-                )
+                ).fetchone()
             else:
-                db.execute(
-                    "UPDATE usage_receipts SET status = %s WHERE job_id = %s AND status = 'pending'",
-                    (status, job["id"]),
-                )
+                receipt = db.execute(
+                    """UPDATE usage_receipts SET status = %s, request_id = COALESCE(%s, request_id)
+                       WHERE job_id = %s AND status IN ('pending','unknown') RETURNING *""",
+                    (status, request_id, job["id"]),
+                ).fetchone()
+            if receipt is not None and row["status"] == "failed":
+                resolve_failed_billing(db, row, receipt)
+            return (
+                receipt is not None
+                and row["status"] == "running"
+                and not row["is_expired"]
+            )
+
+    def reconcile(self, job: UUID, evidence: str, confirmed_cost: int) -> str:
+        if not 0 < len(evidence) <= 200 or any(char.isspace() for char in evidence):
+            raise StoreError(422, "invalid_billing_evidence")
+        if not 0 <= confirmed_cost <= 2**63 - 1:
+            raise StoreError(422, "invalid_confirmed_cost")
+        with self.connect() as db:
+            target = db.execute(
+                "SELECT tenant_id FROM jobs WHERE id = %s", (job,)
+            ).fetchone()
+            if target is None:
+                raise StoreError(404, "job_not_found")
+            row = lock_billing(db, target["tenant_id"], job)
+            if row["status"] != "failed":
+                raise StoreError(409, "job_not_failed")
+            usage = db.execute(
+                "SELECT * FROM usage_receipts WHERE job_id = %s", (job,)
+            ).fetchone()
+            if usage is None:
+                raise StoreError(409, "provider_not_dispatched")
+            if usage["reconciliation_ref"] is not None:
+                if (usage["reconciliation_ref"], usage["confirmed_cost_usd_nanos"]) != (
+                    evidence,
+                    confirmed_cost,
+                ):
+                    raise StoreError(409, "billing_evidence_conflict")
+            else:
+                if row["billing_status"] == "charged" and confirmed_cost == 0:
+                    raise StoreError(409, "billing_already_charged")
+                try:
+                    usage = db.execute(
+                        """UPDATE usage_receipts SET reconciliation_ref = %s, confirmed_cost_usd_nanos = %s,
+                           reconciled_at = now() WHERE job_id = %s RETURNING *""",
+                        (evidence, confirmed_cost, job),
+                    ).fetchone()
+                except psycopg.errors.UniqueViolation as exc:
+                    raise StoreError(409, "billing_evidence_already_used") from exc
+            return resolve_failed_billing(db, row, usage)
 
     def finish(
         self,
@@ -254,29 +379,26 @@ class Store:
         expired: bool = False,
     ) -> None:
         with self.connect() as db:
-            # All mutations that touch both tenant credits and jobs lock the tenant first.
-            db.execute(
-                "SELECT id FROM tenants WHERE id = %s FOR UPDATE", (job["tenant_id"],)
-            )
-            row = db.execute(
-                "SELECT *, lease_until <= now() AS is_expired FROM jobs WHERE id = %s AND status = 'running' FOR UPDATE",
-                (job["id"],),
-            ).fetchone()
-            if row is None or bool(row["is_expired"]) != expired:
+            row = lock_billing(db, job["tenant_id"], job["id"])
+            if (
+                row is None
+                or row["status"] != "running"
+                or bool(row["is_expired"]) != expired
+            ):
                 return
-            tenant, job_id, credits = row["tenant_id"], row["id"], row["credits"]
+            tenant, job_id = row["tenant_id"], row["id"]
             state = "succeeded" if failure is None else "failed"
             usage = db.execute(
-                "SELECT status FROM usage_receipts WHERE job_id = %s FOR UPDATE",
+                "SELECT * FROM usage_receipts WHERE job_id = %s",
                 (job_id,),
             ).fetchone()
-            charge = failure is None or (
-                usage is not None and usage["status"] == "measured"
+            billing, credits = settle_credits(
+                db, row, True if failure is None else billable(usage)
             )
             db.execute(
-                """UPDATE jobs SET status = %s, failure_code = %s, charged_credits = %s,
+                """UPDATE jobs SET status = %s, failure_code = %s, charged_credits = %s, billing_status = %s,
                    finished_at = now(), lease_until = NULL WHERE id = %s""",
-                (state, failure, credits if charge else 0, job_id),
+                (state, failure, credits, billing, job_id),
             )
             if artifact is not None:
                 artifact_id = uuid4()
@@ -296,13 +418,10 @@ class Store:
                     "UPDATE usage_receipts SET status = 'unknown' WHERE job_id = %s AND status = 'pending'",
                     (job_id,),
                 )
-            if charge:
-                ledger_entry(db, tenant, job_id, "consume", str(job_id), 0, -credits)
-            else:
-                ledger_entry(
-                    db, tenant, job_id, "release", str(job_id), credits, -credits
-                )
-            publish(db, tenant, job_id, state, {"code": failure} if failure else {})
+            result = {"billing_status": billing, "credits_consumed": credits}
+            if failure:
+                result["code"] = failure
+            publish(db, tenant, job_id, state, result)
         logger.info(
             "job=%s module=%s status=%s failure_code=%s",
             job_id,
